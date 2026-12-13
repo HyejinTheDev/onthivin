@@ -38,5 +38,15 @@ for (const f of files) {
   total += (d.questions || []).length;
   console.log(`${f}: ${(d.questions || []).length} câu`);
 }
-console.log(`\n${files.length} đề, ${total} câu, ${errors} lỗi`);
+// Tài liệu kiến thức: mỗi .md cần có .js mới hơn (node tao-kien-thuc.js) và thẻ <script> trong index.html
+const kdir = path.join(__dirname, "kien-thuc");
+const docs = fs.existsSync(kdir) ? fs.readdirSync(kdir).filter(f => f.endsWith(".md")) : [];
+for (const f of docs) {
+  const js = f.replace(/\.md$/, ".js"), jp = path.join(kdir, js);
+  if (!fs.existsSync(jp)) err(f, "chưa có file .js, chạy node tao-kien-thuc.js");
+  else if (fs.statSync(jp).mtimeMs < fs.statSync(path.join(kdir, f)).mtimeMs) err(f, "file .md mới sửa, chạy lại node tao-kien-thuc.js");
+  if (!html.includes(`kien-thuc/${js}`)) err(f, "chưa có thẻ <script> trong index.html");
+}
+
+console.log(`\n${files.length} đề, ${total} câu, ${docs.length} tài liệu kiến thức, ${errors} lỗi`);
 process.exit(errors ? 1 : 0);

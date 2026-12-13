@@ -54,8 +54,34 @@ pre{background:var(--card);border-radius:10px;padding:12px 14px;font:14px/1.5 ui
 .tag{font-size:13px;font-weight:600;margin-left:6px}.tag.ok{color:var(--ok)}.tag.bad{color:var(--bad)}
 .hide{display:none}
 footer{max-width:1000px;margin:auto;padding:24px 16px 40px;color:var(--mut);font-size:14px}
+h2.group{font-size:22px;margin:20px 0 4px}
+.card.kt{background:var(--mintx)}
+.doc{display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr);gap:32px;align-items:start}
+@media (max-width:820px){.doc{grid-template-columns:minmax(0,1fr)}.toc{position:static!important;max-height:none!important}}
+.toc{position:sticky;top:16px;max-height:calc(100vh - 32px);overflow:auto;font-size:14px;border-right:1px solid var(--line);padding-right:12px}
+.toc b{display:block;margin:4px 0 8px}
+.toc a{display:block;padding:5px 0;text-decoration:none;color:var(--mut)}.toc a:hover{color:var(--ink)}
+.toc a.l3{padding-left:12px;font-size:13px}
+.md{max-width:76ch}
+.md h1{display:none}
+.md h2{font-size:28px;margin:40px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+.md h2:first-child{margin-top:0}
+.md h3{font-family:"Space Grotesk",sans-serif;font-size:20px;margin:26px 0 8px}
+.md h4{font-size:16px;margin:18px 0 6px}
+.md p,.md li{margin:0 0 10px}.md ul,.md ol{padding-left:1.4em;margin:0 0 12px}
+.md li>ul,.md li>ol{margin:6px 0 0}
+.md code{font:0.9em ui-monospace,Consolas,monospace;background:var(--card);padding:1px 5px;border-radius:5px}
+.md pre code{background:none;padding:0}
+.md .tbl{overflow-x:auto;margin:0 0 16px}
+.md table{border-collapse:collapse;font-size:14px;min-width:100%}
+.md th,.md td{border:1px solid var(--line);padding:7px 10px;text-align:left;vertical-align:top}
+.md th{background:var(--card)}
+.md blockquote{margin:0 0 12px;padding:8px 14px;border-left:4px solid var(--ok);background:var(--card)}
+.md .math{font-family:"Cambria Math","Times New Roman",serif;font-size:17px}
 </style>
-<script>var DE_THI = [];</script>
+<script>var DE_THI = [], KIEN_THUC = [];</script>
+<!-- Tài liệu kiến thức: tạo bằng node tao-kien-thuc.js từ kien-thuc/*.md -->
+<script src="kien-thuc/tong-hop-kien-thuc.js"></script>
 <!-- Danh sách đề: thêm một dòng cho mỗi file mới trong de/ (node kiem-tra.js sẽ báo nếu thiếu) -->
 <script src="de/2026-11-07-de-mo-phong.js"></script>
 <script src="de/2026-11-10-de-luyen-60-cau.js"></script>
@@ -93,9 +119,9 @@ const fmt = s => String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 
 let tick = null;
 function route() {
   clearInterval(tick);
-  const id = decodeURIComponent((location.hash.match(/de=([^&]+)/) || [])[1] || "");
-  const d = exams.find(x => x.id === id);
-  d ? quiz(d) : home();
+  const get = k => decodeURIComponent((location.hash.match(new RegExp(k + "=([^&]+)")) || [])[1] || "");
+  const d = exams.find(x => x.id === get("de")), k = KIEN_THUC.find(x => x.id === get("kt"));
+  d ? quiz(d) : k ? doc(k) : home();
   scrollTo(0, 0);
 }
 addEventListener("hashchange", route);
@@ -104,7 +130,9 @@ function home() {
   document.title = "Ôn thi AI Thực chiến";
   const total = exams.reduce((n, d) => n + d.questions.length, 0);
   app.innerHTML = `<header><div class="hw"><div><h1>Ôn thi AI Thực chiến</h1><p>${exams.length} đề, ${total} câu. Chọn một đề để làm bài, nộp để xem điểm và lời giải.</p></div></div></header>
-  <main><div class="grid">${exams.map(d => {
+  <main>${KIEN_THUC.length ? `<h2 class="group">Kiến thức</h2><div class="grid">${KIEN_THUC.map(k =>
+    `<a class="card kt" href="#kt=${encodeURIComponent(k.id)}"><h2>${esc(k.title)}</h2><span class="meta">${(k.md.match(/^## /gm) || []).length} mục · công thức, bẫy hay gặp, ví dụ</span></a>`).join("")}</div>` : ""}
+  <h2 class="group">Đề luyện</h2><div class="grid">${exams.map(d => {
     const st = load(keyOf(d)), n = d.questions.length;
     const kinds = d.questions.some(q => q.o === null) ? (d.questions.every(q => q.o === null) ? "câu trả lời ngắn" : "trắc nghiệm + câu ngắn") : "trắc nghiệm";
     let sc = "";
@@ -112,6 +140,86 @@ function home() {
     else if (st && Object.keys(st.ans || {}).length) sc = `Đang làm: ${Object.keys(st.ans).length}/${n} câu`;
     return `<a class="card" href="#de=${encodeURIComponent(d.id)}"><h2>${esc(d.title)}</h2><span class="meta">${n} câu · ${d.minutes} phút · ${kinds} · ${d.date.split("-").reverse().join("/")}</span>${sc ? `<span class="score">${sc}</span>` : ""}</a>`;
   }).join("")}</div></main>`;
+}
+
+// ---- Markdown → HTML (đủ cho tài liệu xuất từ Claude Docs: tiêu đề, đoạn, danh sách lồng, bảng, code, trích dẫn) ----
+function inline(s) {
+  const codes = [];
+  s = s.replace(/`([^`]+)`/g, (m, c) => `\u0000${codes.push(c) - 1}\u0000`);
+  s = esc(s.replace(/\\([\\`*_{}\[\]()#+\-.!~|<>])/g, "$1"))
+    .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*])\*([^*\s][^*]*?)\*(?!\*)/g, "$1<em>$2</em>")
+    .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener">$1</a>');
+  return s.replace(/\u0000(\d+)\u0000/g, (m, i) => `<code>${esc(codes[i])}</code>`);
+}
+const latex = s => s.replace(/\\text\{([^}]*)\}/g, "$1").replace(/\\times/g, "×").replace(/\\cdot/g, "·")
+  .replace(/\\left|\\right/g, "").replace(/\\frac\{([^}]*)\}\{([^}]*)\}/g, "($1) / ($2)").replace(/\\,|\\;|\\quad/g, " ")
+  .replace(/\\mid/g, "|").replace(/\\approx/g, "≈").replace(/\\le/g, "≤").replace(/\\ge/g, "≥").replace(/\s+/g, " ").trim();
+function markdown(md) {
+  const lines = md.replace(/\r\n/g, "\n").split("\n"), out = [], toc = [];
+  let i = 0;
+  const cells = l => l.trim().replace(/^\||\|$/g, "").split(/(?<!\\)\|/).map(c => c.trim());
+  while (i < lines.length) {
+    const l = lines[i];
+    if (!l.trim() || /^<\?claude/.test(l.trim())) { i++; continue }
+    let m;
+    if ((m = l.match(/^```(\w*)/))) {
+      const buf = []; i++;
+      while (i < lines.length && !/^```/.test(lines[i])) buf.push(lines[i++]);
+      i++;
+      out.push(m[1] === "latex" || m[1] === "math" ? `<p class="math">${esc(latex(buf.join(" ")))}</p>` : `<pre><code>${esc(buf.join("\n"))}</code></pre>`);
+      continue;
+    }
+    if ((m = l.match(/^(#{1,4})\s+(.*)$/))) {
+      const n = m[1].length, id = "h" + out.length;
+      if (n === 2 || n === 3) toc.push({ n, id, t: m[2].replace(/[*`\\]/g, "") });
+      out.push(`<h${n} id="${id}">${inline(m[2])}</h${n}>`); i++; continue;
+    }
+    if (/^\s*\|/.test(l) && i + 1 < lines.length && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1])) {
+      const head = cells(l); i += 2; const rows = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i])) rows.push(cells(lines[i++]));
+      out.push(`<div class="tbl"><table><thead><tr>${head.map(c => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`);
+      continue;
+    }
+    if (/^>\s?/.test(l)) {
+      const buf = [];
+      while (i < lines.length && /^>\s?/.test(lines[i])) buf.push(lines[i++].replace(/^>\s?/, ""));
+      out.push(`<blockquote>${markdown(buf.join("\n")).html}</blockquote>`); continue;
+    }
+    if (/^\s*([-*+]|\d+\.)\s+/.test(l)) {
+      const items = [];
+      while (i < lines.length && (/^\s*([-*+]|\d+\.)\s+/.test(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && items.length))) {
+        const x = lines[i++], mm = x.match(/^(\s*)([-*+]|\d+\.)\s+(.*)$/);
+        if (mm) items.push({ ind: mm[1].replace(/\t/g, "    ").length, ol: /\d/.test(mm[2]), t: mm[3].replace(/^\[[ x]\]\s*/, "") });
+        else items[items.length - 1].t += " " + x.trim();
+      }
+      const build = (from, ind) => {
+        let html = "", k = from; const ol = items[from].ol;
+        while (k < items.length && items[k].ind >= ind) {
+          if (items[k].ind > ind) { const [h, nk] = build(k, items[k].ind); html = html.replace(/<\/li>$/, h + "</li>"); k = nk; continue }
+          html += `<li>${inline(items[k].t)}</li>`; k++;
+        }
+        return [`<${ol ? "ol" : "ul"}>${html}</${ol ? "ol" : "ul"}>`, k];
+      };
+      out.push(build(0, items[0].ind)[0]); continue;
+    }
+    const buf = [];
+    while (i < lines.length && lines[i].trim() && !/^(#{1,4}\s|```|>|\s*([-*+]|\d+\.)\s+)/.test(lines[i]) && !/^\s*\|/.test(lines[i])) buf.push(lines[i++].trim());
+    if (!buf.length) buf.push(lines[i++].trim());
+    out.push(`<p>${inline(buf.join(" "))}</p>`);
+  }
+  return { html: out.join("\n"), toc };
+}
+
+function doc(k) {
+  document.title = k.title;
+  const { html, toc } = markdown(k.md);
+  app.innerHTML = `<header><div class="hw"><div><a class="back" href="#">← Trang chủ</a><h1>${esc(k.title)}</h1><p>Tài liệu ôn tập: công thức, bẫy hay gặp và ví dụ có lời giải.</p></div></div></header>
+  <main><div class="doc"><nav class="toc" aria-label="Mục lục"><b>Mục lục</b>${toc.map(t => `<a class="l${t.n}" href="javascript:void 0" data-to="${t.id}">${esc(t.t)}</a>`).join("")}</nav><article class="md">${html}</article></div></main>`;
+  app.querySelector(".toc").addEventListener("click", e => {
+    const a = e.target.closest("a[data-to]"); if (!a) return;
+    e.preventDefault(); document.getElementById(a.dataset.to).scrollIntoView({ behavior: "smooth" });
+  });
 }
 
 function quiz(d) {

@@ -16,7 +16,16 @@ Lựa chọn và thời gian được lưu trong trình duyệt, tắt máy mở
 | `de/*.js` | Mỗi file một đề (câu hỏi, đáp án, lời giải) |
 | `de/DINH-DANG.md` | Định dạng file đề |
 | `nguon/*.md` | Bản gốc Markdown xuất từ tài liệu Claude, để đối chiếu |
+| `kien-thuc/*.md` | Tài liệu kiến thức (tóm tắt, công thức, bẫy hay gặp), xem trên trang ở mục **Kiến thức** |
+| `kien-thuc/*.pdf` | Bản PDF của tài liệu kiến thức |
+| `tao-kien-thuc.js` | Chuyển `kien-thuc/*.md` thành `.js` cho trang: `node tao-kien-thuc.js` |
 | `kiem-tra.js` | Kiểm tra mọi đề đúng định dạng: `node kiem-tra.js` |
+
+## Thêm hoặc sửa tài liệu kiến thức
+
+1. Sửa hoặc thêm file `kien-thuc/<tên>.md` (dòng đầu là `# Tiêu đề`).
+2. Chạy `node tao-kien-thuc.js`; tài liệu mới thì thêm `<script src="kien-thuc/<tên>.js"></script>` vào `index.html`.
+3. Chạy `node kiem-tra.js`.
 
 ## Thêm đề mới
 
