@@ -7,8 +7,8 @@
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
 h1,h2,.big{font-family:"Space Grotesk",sans-serif;line-height:1.05}
-pre{overflow-x:auto}button,input,select{font:inherit}button{cursor:pointer}
-button:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+pre{overflow-x:auto}button,input,select,textarea{font:inherit}button{cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
 a{color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 header{background:var(--mint);color:#0b0b10}
@@ -78,6 +78,16 @@ h2.group{font-size:22px;margin:20px 0 4px}
 .md th{background:var(--card)}
 .md blockquote{margin:0 0 12px;padding:8px 14px;border-left:4px solid var(--ok);background:var(--card)}
 .md .math{font-family:"Cambria Math","Times New Roman",serif;font-size:17px}
+.btn.on{border-color:var(--ok);background:var(--mintx)}
+.pad{position:fixed;z-index:30;display:none;flex-direction:column;background:var(--bg);border:1.5px solid var(--line);border-radius:14px;box-shadow:0 12px 36px rgba(0,0,0,.22);overflow:hidden;min-width:240px;min-height:180px}
+.pad.open{display:flex}
+.pad-hd{display:flex;align-items:center;gap:6px;padding:8px 10px;background:var(--mintx);border-bottom:1px solid var(--line);cursor:grab;user-select:none;touch-action:none}
+.pad-hd:active{cursor:grabbing}
+.pad-hd b{font-family:"Space Grotesk",sans-serif;font-size:15px;flex:1}
+.pad-hd button{min-height:28px;padding:0 9px;border-radius:7px;border:1px solid var(--line);background:var(--bg);color:var(--ink);font-size:13px}
+.pad textarea{flex:1;width:100%;border:0;resize:none;padding:12px;background:var(--bg);color:var(--ink);font:14px/1.55 ui-monospace,Consolas,monospace;outline:none}
+.pad-rz{position:absolute;right:0;bottom:0;width:22px;height:22px;cursor:nwse-resize;touch-action:none}
+.pad-rz::after{content:"";position:absolute;right:5px;bottom:5px;width:9px;height:9px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);border-radius:1px}
 </style>
 <script>var DE_THI = [], KIEN_THUC = [];</script>
 <!-- Tài liệu kiến thức: tạo bằng node tao-kien-thuc.js từ kien-thuc/*.md -->
@@ -246,10 +256,16 @@ function quiz(d) {
   <button class="btn" id="tStart">Bắt đầu giờ</button>
   <select class="btn" id="filter" aria-label="Lọc câu"><option value="all">Tất cả câu</option><option value="un">Chưa làm</option><option value="wrong">Câu sai (sau khi nộp)</option></select>
   <span class="prog" id="prog"></span><span class="sp"></span>
+  <button class="btn" id="padBtn" aria-expanded="false">Nháp</button>
   <button class="btn" id="reset">Làm lại</button>
   <button class="btn pri" id="submit">Nộp bài</button>
   </div></div>
-  <main><section id="result" aria-live="polite"></section><div id="list">${html}</div></main>`;
+  <main><section id="result" aria-live="polite"></section><div id="list">${html}</div></main>
+  <aside class="pad" id="pad" aria-label="Bảng nháp">
+    <div class="pad-hd" id="padHd"><b>Nháp</b><button type="button" id="padClr" title="Xóa nội dung nháp">Xóa</button><button type="button" id="padCls" aria-label="Đóng bảng nháp">✕</button></div>
+    <textarea id="padTxt" spellcheck="false" placeholder="Viết nháp, tính toán, chạy tay biến Python..."></textarea>
+    <div class="pad-rz" id="padRz" title="Kéo để đổi kích thước"></div>
+  </aside>`;
 
   const list = document.getElementById("list"), res = document.getElementById("result");
   const clock = document.getElementById("clock"), tBtn = document.getElementById("tStart");
@@ -346,6 +362,55 @@ function quiz(d) {
     () => { if (!st.done) submit() });
   confirmBtn(document.getElementById("reset"), "Làm lại", () => "Bấm lại để xóa hết",
     () => { st = fresh(); save(); run(); paint(); scrollTo(0, 0) });
+
+  // Bảng nháp nổi: nhập, kéo di chuyển, kéo góc đổi kích thước, tự lưu trình duyệt
+  const pad = document.getElementById("pad"), padBtn = document.getElementById("padBtn");
+  const padTxt = document.getElementById("padTxt"), padHd = document.getElementById("padHd"), padRz = document.getElementById("padRz");
+  const PAD_NOTE_KEY = "onthi-pad-" + d.id, PAD_BOX_KEY = "onthi-pad-box";
+  padTxt.value = load(PAD_NOTE_KEY) || "";
+  padTxt.addEventListener("input", () => store(PAD_NOTE_KEY, padTxt.value));
+  const clampBox = b => {
+    const vw = innerWidth, vh = innerHeight;
+    const w = Math.max(240, Math.min(b.w, vw - 16));
+    const h = Math.max(180, Math.min(b.h, vh - 16));
+    const x = Math.max(8, Math.min(b.x, vw - w - 8));
+    const y = Math.max(8, Math.min(b.y, vh - h - 8));
+    return { x, y, w, h };
+  };
+  let pbox = clampBox(Object.assign({ w: Math.min(380, innerWidth - 24), h: 300, x: innerWidth - 404, y: 84 }, load(PAD_BOX_KEY) || {}));
+  const applyBox = () => {
+    pbox = clampBox(pbox);
+    pad.style.left = pbox.x + "px"; pad.style.top = pbox.y + "px";
+    pad.style.width = pbox.w + "px"; pad.style.height = pbox.h + "px";
+  };
+  const setPad = open => {
+    if (open) applyBox();
+    pad.classList.toggle("open", open);
+    padBtn.classList.toggle("on", open);
+    padBtn.setAttribute("aria-expanded", String(open));
+    if (open) padTxt.focus();
+  };
+  padBtn.addEventListener("click", () => setPad(!pad.classList.contains("open")));
+  document.getElementById("padCls").addEventListener("click", () => setPad(false));
+  document.getElementById("padClr").addEventListener("click", () => {
+    padTxt.value = ""; store(PAD_NOTE_KEY, ""); padTxt.focus();
+  });
+  padHd.addEventListener("pointerdown", e => {
+    if (e.target.closest("button")) return;
+    e.preventDefault(); padHd.setPointerCapture(e.pointerId);
+    const sx = e.clientX, sy = e.clientY, ox = pbox.x, oy = pbox.y;
+    const move = ev => { pbox.x = ox + (ev.clientX - sx); pbox.y = oy + (ev.clientY - sy); applyBox() };
+    const up = () => { padHd.removeEventListener("pointermove", move); padHd.removeEventListener("pointerup", up); padHd.removeEventListener("pointercancel", up); store(PAD_BOX_KEY, pbox) };
+    padHd.addEventListener("pointermove", move); padHd.addEventListener("pointerup", up); padHd.addEventListener("pointercancel", up);
+  });
+  padRz.addEventListener("pointerdown", e => {
+    e.preventDefault(); padRz.setPointerCapture(e.pointerId);
+    const sx = e.clientX, sy = e.clientY, ow = pbox.w, oh = pbox.h;
+    const move = ev => { pbox.w = ow + (ev.clientX - sx); pbox.h = oh + (ev.clientY - sy); applyBox() };
+    const up = () => { padRz.removeEventListener("pointermove", move); padRz.removeEventListener("pointerup", up); padRz.removeEventListener("pointercancel", up); store(PAD_BOX_KEY, pbox) };
+    padRz.addEventListener("pointermove", move); padRz.addEventListener("pointerup", up); padRz.addEventListener("pointercancel", up);
+  });
+
   paint(); run();
 }
 route();
